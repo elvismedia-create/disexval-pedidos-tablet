@@ -18,9 +18,9 @@ module.exports = async (req, res) => {
       cambios = { meta_data: [{ key: '_disx_oculto', value: '' }] };
       nota = `Recuperado en el historial de la tablet por ${ses.n}.`;
     } else {
-      if (o.status === 'processing') return res.status(409).json({ error: 'Este pedido ya está por chequear' });
+      if (['processing', 'en-preparacion'].includes(o.status)) return res.status(409).json({ error: 'Este pedido ya está por chequear' });
       if (['cancelled', 'refunded', 'failed'].includes(o.status)) return res.status(409).json({ error: 'Pedido cancelado: no se puede reabrir' });
-      const yaEnOficina = ['enviado-oficina', 'albaranado', 'completed'].includes(o.status);
+      const yaEnOficina = ['enviado-oficina', 'albaranado', 'enviado', 'completed'].includes(o.status);
       cambios = { status: 'processing', meta_data: [{ key: '_disx_oculto', value: '' }] };
       nota = `Reabierto en la tablet por ${ses.n} para volver a chequear.` +
         (yaEnOficina ? ' ATENCIÓN: ya estaba en la oficina; al mandarlo otra vez irá como versión nueva (v' + ((parseInt(meta(o, '_disx_version_envio'), 10) || 0) + 1) + '). Avisar a la oficina para que corrija el albarán y no duplique.' : '');

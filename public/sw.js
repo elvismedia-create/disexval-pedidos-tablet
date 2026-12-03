@@ -1,5 +1,5 @@
 // Guarda la app para que abra rápido. Los pedidos siempre se piden en vivo (nunca de la caché).
-const CACHE = 'pedidos-v2';
+const CACHE = 'pedidos-v4';
 const ARCHIVOS = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

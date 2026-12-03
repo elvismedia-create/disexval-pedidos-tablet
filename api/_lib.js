@@ -67,10 +67,10 @@ const meta = (obj, clave) => ((obj.meta_data || []).find(m => m.key === clave) |
 
 // Pestañas → estados de WooCommerce
 const PESTANAS = {
-  nuevos: ['processing', 'on-hold'],
+  nuevos: ['processing', 'on-hold', 'en-preparacion'],
   revision: ['revision-oficina'],
   // historial = todo lo ya chequeado: en la oficina, albaranado o completado
-  historial: ['listo-oficina', 'enviado-oficina', 'albaranado', 'completed'],
+  historial: ['listo-oficina', 'enviado-oficina', 'albaranado', 'enviado', 'completed'],
 };
 
 // Resumen de un pedido para la tablet (sin precios)

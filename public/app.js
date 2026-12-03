@@ -2,10 +2,10 @@
 (() => {
   const $ = s => document.querySelector(s);
   const app = $('#app');
-  const ESTADOS = { processing: 'Procesando', 'on-hold': 'En espera', 'listo-oficina': 'Listo para oficina', 'enviado-oficina': 'Enviado a oficina', albaranado: 'Albaranado', 'revision-oficina': 'Revisión oficina', completed: 'Completado', cancelled: 'Cancelado' };
-  const PILL = { 'revision-oficina': 'rev', 'listo-oficina': 'ofi', 'enviado-oficina': 'ofi', albaranado: 'ok', completed: 'ok' };
+  const ESTADOS = { processing: 'Nuevo', 'on-hold': 'En espera', 'en-preparacion': 'En preparación', enviado: 'Enviado', 'listo-oficina': 'Listo para oficina', 'enviado-oficina': 'Enviado a oficina', albaranado: 'Preparado', 'revision-oficina': 'Revisión oficina', completed: 'Completado', cancelled: 'Cancelado' };
+  const PILL = { 'en-preparacion': 'prep', enviado: 'ok', 'revision-oficina': 'rev', 'listo-oficina': 'ofi', 'enviado-oficina': 'ofi', albaranado: 'ok', completed: 'ok' };
   const PESTANAS = [['nuevos', 'Por chequear'], ['revision', 'Revisión oficina'], ['historial', 'Historial']];
-  const EDITABLES = ['processing', 'on-hold', 'revision-oficina'];
+  const EDITABLES = ['processing', 'on-hold', 'en-preparacion', 'revision-oficina'];
   let estado = { tab: 'nuevos', pedido: null, prep: {}, hecho: {}, q: '', ocultos: false, pagina: 1 };
 
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -57,11 +57,11 @@
     try {
       const hist = estado.tab === 'historial';
       const j = await api('pedidos?tab=' + estado.tab + (hist ? `&q=${encodeURIComponent(estado.q)}&ocultos=${estado.ocultos ? 1 : 0}&pagina=${estado.pagina}` : ''));
-      const pest = PESTANAS.map(([k, n]) => `<button data-tab="${k}" class="${k === estado.tab ? 'on' : ''}">${n} (${j.cuentas[k] ?? 0})</button>`).join('');
+      const pest = PESTANAS.map(([k, n]) => `<button data-tab="${k}" class="${k === estado.tab ? 'on' : ''}${k === 'nuevos' && avisos.nuevos.size ? ' hay-nuevos' : ''}">${n} (${j.cuentas[k] ?? 0})</button>`).join('');
       const tarjetas = j.pedidos.map(p => {
         const uds = p.lineas.reduce((s, l) => s + l.cantidad, 0);
         return `<button class="tarjeta" data-id="${p.id}"><div>
-          <strong>#${p.id} · ${esc(p.cliente)}</strong><br>
+          <strong>#${p.id} · ${esc(p.cliente)}</strong>${avisos.nuevos.has(p.id) ? ' <span class="nuevo">NUEVO</span>' : ''}<br>
           <span class="suave">${fecha(p.fecha)} · ${p.lineas.length} productos, ${uds} uds · ${p.codigo_oficina ? 'Cliente ' + esc(p.codigo_oficina) : '<span class="falta">sin código de cliente</span>'}</span>
           ${p.albaran ? `<br><span class="suave">Albarán ${esc(p.albaran)} · Factura ${esc(p.factura)}</span>` : ''}
           ${p.chequeado ? `<br><span class="suave">Chequeado por ${esc(p.chequeado.por)} · ${fecha(p.chequeado.fecha)}</span>` : ''}
@@ -89,6 +89,7 @@
 
   // ---------- detalle y chequeo
   async function detalle(id) {
+    if (avisos.nuevos.delete(id)) pintarAviso();
     $('#btn-atras').hidden = false; $('#titulo').textContent = 'Pedido #' + id;
     app.innerHTML = '<p class="vacio">Cargando…</p>';
     try {
@@ -196,6 +197,63 @@
     </div>`;
     setTimeout(() => window.print(), 50);
   }
+
+  // ---------- aviso de pedidos nuevos (sonido, banda arriba, vibración y contador)
+  // Mira la pestaña «Por chequear» cada 30 s mientras la app está abierta en pantalla.
+  const avisos = { vistos: new Set(JSON.parse(leer('vistos') || '[]')), nuevos: new Set(), info: {}, primera: !leer('vistos'), ctx: null, ultimoPitido: 0 };
+  function desbloquearSonido() {
+    if (avisos.ctx) return;
+    try { avisos.ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = avisos.ctx.createOscillator(), g = avisos.ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(avisos.ctx.destination); o.start(); o.stop(avisos.ctx.currentTime + .05); } catch {}
+  }
+  ['touchstart', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, desbloquearSonido, { passive: true }));
+  function pitido() {
+    const c = avisos.ctx; if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    [880, 1175, 880, 1175].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = f; o.type = 'sine';
+      const t = c.currentTime + i * .22; g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.start(t); o.stop(t + .25);
+    });
+    try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch {}
+    avisos.ultimoPitido = Date.now();
+  }
+  function pintarAviso() {
+    const n = avisos.nuevos.size, b = $('#banda-nuevo');
+    document.title = (n ? `(${n}) ` : '') + 'Pedidos web · Disexval';
+    try { n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); } catch {}
+    if (!n) { b.hidden = true; return; }
+    const ids = [...avisos.nuevos];
+    const txt = n === 1 ? `Pedido nuevo #${ids[0]} · ${avisos.info[ids[0]] || ''}` : `${n} pedidos nuevos: ${ids.map(i => '#' + i).join(', ')}`;
+    b.innerHTML = `<span>🔔 ${esc(txt)}</span><span class="banda-acc">${n === 1 ? 'Abrir' : 'Ver'}</span><button class="banda-x" aria-label="Cerrar aviso">✕</button>`;
+    b.hidden = false;
+  }
+  async function vigilar() {
+    if (!leer('token') || document.hidden) return;
+    try {
+      const j = await api('pedidos?tab=nuevos');
+      const ahora = new Set(j.pedidos.map(p => p.id));
+      const llegados = j.pedidos.filter(p => !avisos.vistos.has(p.id));
+      j.pedidos.forEach(p => { avisos.info[p.id] = p.cliente; avisos.vistos.add(p.id); });
+      [...avisos.nuevos].forEach(id => { if (!ahora.has(id)) avisos.nuevos.delete(id); });  // ya chequeado en otra tablet
+      guardar('vistos', JSON.stringify([...avisos.vistos].slice(-500)));
+      if (avisos.primera) { avisos.primera = false; return; }  // la primera vez solo aprende lo que ya había
+      if (llegados.length) {
+        llegados.forEach(p => avisos.nuevos.add(p.id));
+        pitido();
+        if (!estado.pedido && estado.tab === 'nuevos') lista();
+      } else if (avisos.nuevos.size && Date.now() - avisos.ultimoPitido > 120000) {
+        pitido();  // recordatorio cada 2 min mientras nadie lo abra
+      }
+      pintarAviso();
+    } catch {}
+  }
+  $('#banda-nuevo').onclick = e => {
+    if (e.target.classList.contains('banda-x')) { avisos.nuevos.clear(); pintarAviso(); return; }
+    if (avisos.nuevos.size === 1) detalle([...avisos.nuevos][0]);
+    else { estado.tab = 'nuevos'; guardar('tab', 'nuevos'); lista(); }
+  };
+  setInterval(vigilar, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) vigilar(); });
+  setTimeout(vigilar, 1500);
 
   $('#btn-atras').onclick = () => lista();
   $('#btn-recargar').onclick = () => (estado.pedido ? detalle(estado.pedido.id) : lista());
