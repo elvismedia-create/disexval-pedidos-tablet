@@ -1,0 +1,8 @@
+{
+  "name": "disexval-pedidos-tablet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App de tablet para chequear pedidos web de Disexval y mandarlos a la oficina",
+  "engines": { "node": ">=18" },
+  "scripts": { "dev": "node dev-server.js" }
+}
