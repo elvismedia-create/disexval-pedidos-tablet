@@ -1,6 +1,6 @@
 // Guarda el chequeo de la tablet y deja el pedido «Listo para oficina» (el puente lo recoge).
 const { DEMO, exigirSesion, leerCuerpo, wc, meta, demoPedidos, demoMeta } = require('./_lib');
-const EDITABLES = ['processing', 'on-hold', 'revision-oficina'];
+const EDITABLES = ['processing', 'on-hold', 'en-preparacion', 'revision-oficina'];
 
 module.exports = async (req, res) => {
   const ses = exigirSesion(req, res); if (!ses) return;
